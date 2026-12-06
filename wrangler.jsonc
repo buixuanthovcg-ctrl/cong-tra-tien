@@ -3,7 +3,7 @@
 // go vao Secret cua Worker tren dashboard dien thoai, khong bao gio nam trong repo.
 {
   "name": "cong-tra-tien",
-  "main": "src/index.js",
+  "main": "src/index.mjs",
   "compatibility_date": "2026-11-01",
   // Chi ban production (nhanh main, owner merge) duoc deploy.
   // Tat URL xem truoc theo phien ban: PR chua merge khong co duong chay rieng.

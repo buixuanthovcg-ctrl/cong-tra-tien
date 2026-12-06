@@ -44,8 +44,11 @@ export function xuLy(request) {
 export default {
   async fetch(request) {
     try {
-      return xuLy(request);
-    } catch {
+      // await: khi xuLy thanh async, loi trong promise van roi vao catch.
+      return await xuLy(request);
+    } catch (e) {
+      // Chi ghi ten loi, khong ghi du lieu request.
+      console.error("loi-noi-bo", e && e.name);
       return traJson(500, { ok: false, loi: "loi-noi-bo" });
     }
   },
