@@ -1,0 +1,15 @@
+// Cau hinh Worker "cong-tra-tien" (khung P3, chua co ma tra tien).
+// Khong chua bi mat. Bi mat (khoa nha in, ma 1 lan dang ky passkey) chi do owner
+// go vao Secret cua Worker tren dashboard dien thoai, khong bao gio nam trong repo.
+{
+  "name": "cong-tra-tien",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  // Chi ban production (nhanh main, owner merge) duoc deploy.
+  // Tat URL xem truoc theo phien ban: PR chua merge khong co duong chay rieng.
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  }
+}
