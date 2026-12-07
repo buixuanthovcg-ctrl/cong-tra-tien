@@ -9,6 +9,7 @@ import { phanLoaiGm, soiThanNhapGm } from "./gearment-danh-sach.mjs";
 export const TIEN_TO_GM = "/gm/v3";
 const GOC_GM = "https://apiv2.gearment.com/integration-handler/api/v3";
 const THAN_TOI_DA = 256 * 1024;
+const TRA_LOI_TOI_DA = 8 * 1024 * 1024;
 const QUERY_TOI_DA = 2048;
 const HAN_GOI_MS = 25_000;
 
@@ -24,10 +25,11 @@ function ghiNhatKy(dong) {
   console.log(JSON.stringify({ cong: "gm", ...dong }));
 }
 
-// Doc than co gioi han: dung ngay khi vuot tran (than chunked khong co content-length van khong lam day bo nho).
-async function docThanGioiHan(request, toiDa) {
-  if (!request.body) return { ok: true, chu: "" };
-  const doc = request.body.getReader();
+// Doc luong co gioi han: dung ngay khi vuot tran (than chunked khong co content-length van khong lam day bo nho).
+// Dung cho ca than gui len (256 KB) lan than tra loi cua nha in (8 MB, soi Codex kiem lai MED S5875). Loi luong: nem.
+async function docLuongGioiHan(luong, toiDa) {
+  if (!luong) return { ok: true, bytes: new Uint8Array(0) };
+  const doc = luong.getReader();
   const manh = [];
   let tong = 0;
   for (;;) {
@@ -46,7 +48,7 @@ async function docThanGioiHan(request, toiDa) {
     gop.set(m, o);
     o += m.byteLength;
   }
-  return { ok: true, chu: new TextDecoder().decode(gop) };
+  return { ok: true, bytes: gop };
 }
 
 /** Xu ly 1 lenh duoi /gm/v3. `deps.fetch` thay duoc trong test (endpoint gia). */
@@ -96,9 +98,15 @@ export async function xuLyGm(request, env, deps = {}) {
   if (pt === "POST") {
     const dai = request.headers.get("content-length");
     if (dai !== null && (!/^[0-9]{1,9}$/.test(dai) || Number(dai) > THAN_TOI_DA)) return traLoi(413, "than-qua-lon");
-    const doc = await docThanGioiHan(request, THAN_TOI_DA);
+    let doc;
+    try {
+      doc = await docLuongGioiHan(request.body, THAN_TOI_DA);
+    } catch {
+      // Ben goi ngat luong giua chung: loi cua ben goi, chua gui gi sang nha in.
+      return traLoi(400, "than-dut-giua-chung");
+    }
     if (!doc.ok) return traLoi(413, "than-qua-lon");
-    than = doc.chu;
+    than = new TextDecoder().decode(doc.bytes);
     if (phanLoai.soiThan === "nhap-giu-cho-duyet") {
       const kq = soiThanNhapGm(than);
       if (!kq.ok) {
@@ -133,7 +141,17 @@ export async function xuLyGm(request, env, deps = {}) {
       ghiNhatKy({ ben, pt, mau: phanLoai.mau, ket: "chuyen-huong", ma: tl.status });
       return traLoi(502, "nha-in-chuyen-huong");
     }
-    thanTl = tl.status === 204 || tl.status === 205 ? null : await tl.arrayBuffer();
+    if (tl.status === 204 || tl.status === 205) {
+      thanTl = null;
+    } else {
+      const docTl = await docLuongGioiHan(tl.body, TRA_LOI_TOI_DA);
+      if (!docTl.ok) {
+        ghiNhatKy({ ben, pt, mau: phanLoai.mau, ket: "tra-loi-qua-lon", ma: tl.status });
+        // POST: nha in DA tra loi (co the da tao nhap) ma cong khong chuyen duoc: ben goi tra lai theo Ref, KHONG gui lai.
+        return traLoi(502, pt === "POST" ? "tra-loi-qua-lon-khong-ro-da-tao" : "tra-loi-qua-lon");
+      }
+      thanTl = docTl.bytes;
+    }
   } catch (e) {
     ghiNhatKy({ ben, pt, mau: phanLoai.mau, ket: "loi-mang", ten: e && e.name });
     // Lenh POST da gui ma khong co / khong doc het tra loi: khong biet nha in da nhan chua. Ben goi KHONG tu gui lai.

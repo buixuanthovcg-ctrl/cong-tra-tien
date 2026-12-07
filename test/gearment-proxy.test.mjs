@@ -359,5 +359,50 @@ test("opus M1: tieu de khoa xin co chu token (Cloudflare che); ten cu x-cong-kho
   assert.equal(res.status, 401);
   const { readFile } = await import("node:fs/promises");
   const cauHinh = await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(cauHinh, /"invocation_logs"\s*:\s*false/);
+  const cau = JSON.parse(cauHinh.replace(/^\s*\/\/.*$/gm, ""));
+  assert.equal(cau.observability.logs.invocation_logs, false);
+});
+
+// ── Hoi quy vong kiem lai (Codex MED, opus LOW) ──
+
+function luongLon(dem) {
+  return new ReadableStream({
+    pull(c) {
+      dem.n += 64 * 1024;
+      if (dem.n > 64 * 1024 * 1024) return c.close();
+      c.enqueue(new Uint8Array(64 * 1024).fill(32));
+    },
+  });
+}
+
+test("Codex MED kiem lai: than tra loi nha in vuot 8 MB = 502, dung doc som; POST bao khong-ro-da-tao", async () => {
+  for (const [pt, d, loi] of [["GET", "/gm/v3/orders", "tra-loi-qua-lon"], ["POST", "/gm/v3/orders/draft", "tra-loi-qua-lon-khong-ro-da-tao"]]) {
+    const dem = { n: 0 };
+    const ep = endpointGia(() => new Response(luongLon(dem), { status: 200 }));
+    const r = await chay(yeuCau(pt, d, { than: pt === "POST" ? NHAP_DUNG : undefined }), ENV, ep);
+    assert.equal(r.res.status, 502, d);
+    assert.equal(r.json.loi, loi, d);
+    assert.ok(dem.n < 10 * 1024 * 1024, `doc ${dem.n} byte`);
+  }
+});
+
+test("opus LOW kiem lai: than gui len dut giua chung = 400, khong goi nha in", async () => {
+  const req = new Request(goc + "/gm/v3/orders/draft", {
+    method: "POST",
+    headers: { "x-cong-ben": "backend", "x-cong-token": KHOA_BACKEND, "x-cong-store": "74" },
+    body: new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"data":')); c.error(new Error("dut")); } }),
+    duplex: "half",
+  });
+  const { res, json, goi } = await chay(req);
+  assert.equal(res.status, 400);
+  assert.equal(json.loi, "than-dut-giua-chung");
+  assert.equal(goi.length, 0);
+});
+
+test("opus LOW kiem lai: 3xx thi huy luong than cua nha in", async () => {
+  let daHuy = false;
+  const ep = endpointGia(() => new Response(new ReadableStream({ pull() {}, cancel() { daHuy = true; } }), { status: 307 }));
+  const r = await chay(yeuCau("GET", "/gm/v3/catalog"), ENV, ep);
+  assert.equal(r.res.status, 502);
+  assert.equal(daHuy, true);
 });
