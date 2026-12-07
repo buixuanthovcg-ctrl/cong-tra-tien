@@ -49,6 +49,8 @@ export function phanLoaiGm(phuongThuc, duongCon) {
  * data.auto_approve === false (boolean that). Khoa ten khac cua cung truong (vd "autoApprove", protojson nhan ca 2 ten)
  * = chan, de khong co 2 gia tri mau thuan. Tra { ok: true, thanGui } (than chuan hoa lai bang JSON.stringify, dung
  * cai cong da soi, khong gui chuoi goc co the chua khoa trung) hoac { ok: false, loi }.
+ * Gioi han da biet: so nguyen > 2^53 trong than mat chinh xac khi chuan hoa (than nhap cua backend khong co so nhu vay:
+ * ma bien the, so luong la so nho; ma don / store la chuoi).
  */
 export function soiThanNhapGm(chu) {
   let than;
@@ -58,6 +60,10 @@ export function soiThanNhapGm(chu) {
     return { ok: false, loi: "than-khong-phai-json" };
   }
   if (!than || typeof than !== "object" || Array.isArray(than)) return { ok: false, loi: "than-khong-hop-le" };
+  // Cap tren chi duoc dung 1 khoa "data" (dac ta VendorCreateOrderDraftRequest), de "Data" / "DATA" khong ghi de
+  // duoc o bo giai ma khong phan biet hoa thuong (soi opus LOW-1 S5875).
+  const khoaTren = Object.keys(than);
+  if (khoaTren.length !== 1 || khoaTren[0] !== "data") return { ok: false, loi: "than-chi-duoc-co-data" };
   const data = than.data;
   if (!data || typeof data !== "object" || Array.isArray(data)) return { ok: false, loi: "than-thieu-data" };
   for (const k of Object.keys(data)) {

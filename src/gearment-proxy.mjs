@@ -1,9 +1,9 @@
 // Proxy Gearment: /gm/v3/<duong> -> https://apiv2.gearment.com/integration-handler/api/v3/<duong>.
-// Ben goi dua khoa xin (x-cong-ben, x-cong-khoa) + store (x-cong-store); cong tu gan khoa Gearment cua store tu Secret
+// Ben goi dua khoa xin (x-cong-ben, x-cong-token) + store (x-cong-store); cong tu gan khoa Gearment cua store tu Secret
 // GM_KEY_S<store> / GM_SECRET_S<store> (owner go tren dashboard dien thoai). Ben goi khong bao gio cam khoa Gearment.
 
 import { traLoi } from "./phan-hoi.mjs";
-import { xacMinhBen } from "./khoa-xin.mjs";
+import { xacMinhBen, benDuocDungStore } from "./khoa-xin.mjs";
 import { phanLoaiGm, soiThanNhapGm } from "./gearment-danh-sach.mjs";
 
 export const TIEN_TO_GM = "/gm/v3";
@@ -22,6 +22,31 @@ function khoaStore(env, store) {
 function ghiNhatKy(dong) {
   // Chi ghi mau duong + ma trang thai, khong ghi ma don, than, khoa.
   console.log(JSON.stringify({ cong: "gm", ...dong }));
+}
+
+// Doc than co gioi han: dung ngay khi vuot tran (than chunked khong co content-length van khong lam day bo nho).
+async function docThanGioiHan(request, toiDa) {
+  if (!request.body) return { ok: true, chu: "" };
+  const doc = request.body.getReader();
+  const manh = [];
+  let tong = 0;
+  for (;;) {
+    const { done, value } = await doc.read();
+    if (done) break;
+    tong += value.byteLength;
+    if (tong > toiDa) {
+      await doc.cancel().catch(() => {});
+      return { ok: false };
+    }
+    manh.push(value);
+  }
+  const gop = new Uint8Array(tong);
+  let o = 0;
+  for (const m of manh) {
+    gop.set(m, o);
+    o += m.byteLength;
+  }
+  return { ok: true, chu: new TextDecoder().decode(gop) };
 }
 
 /** Xu ly 1 lenh duoi /gm/v3. `deps.fetch` thay duoc trong test (endpoint gia). */
@@ -50,20 +75,30 @@ export async function xuLyGm(request, env, deps = {}) {
     ghiNhatKy({ ben, pt, ket: "chan-ngoai-danh-sach" });
     return traLoi(403, "khong-trong-danh-sach");
   }
+  // POST khong nhan query: bo chuyen REST -> gRPC phia nha in co the ghep query vao truong cua than (vd
+  // ?data.auto_approve=true de len auto_approve:false da soi). Soi opus HIGH-1 S5875. Ap cho MOI POST.
+  if (pt === "POST" && url.search !== "") {
+    ghiNhatKy({ ben, pt, mau: phanLoai.mau, ket: "chan-post-co-query" });
+    return traLoi(403, "post-khong-nhan-query");
+  }
   if (url.search.length > QUERY_TOI_DA) return traLoi(414, "query-qua-dai");
 
   const store = (request.headers.get("x-cong-store") || "").trim();
   if (!/^[0-9]{1,6}$/.test(store)) return traLoi(400, "thieu-store");
+  if (!benDuocDungStore(env, ben, store)) {
+    ghiNhatKy({ ben, pt, mau: phanLoai.mau, ket: "chan-store-ngoai-ben" });
+    return traLoi(403, "store-khong-thuoc-ben");
+  }
   const khoa = khoaStore(env, store);
   if (!khoa) return traLoi(503, "chua-co-khoa-store");
 
   let than;
   if (pt === "POST") {
-    const dai = Number(request.headers.get("content-length") || "0");
-    if (dai > THAN_TOI_DA) return traLoi(413, "than-qua-lon");
-    const buf = await request.arrayBuffer();
-    if (buf.byteLength > THAN_TOI_DA) return traLoi(413, "than-qua-lon");
-    than = new TextDecoder().decode(buf);
+    const dai = request.headers.get("content-length");
+    if (dai !== null && (!/^[0-9]{1,9}$/.test(dai) || Number(dai) > THAN_TOI_DA)) return traLoi(413, "than-qua-lon");
+    const doc = await docThanGioiHan(request, THAN_TOI_DA);
+    if (!doc.ok) return traLoi(413, "than-qua-lon");
+    than = doc.chu;
     if (phanLoai.soiThan === "nhap-giu-cho-duyet") {
       const kq = soiThanNhapGm(than);
       if (!kq.ok) {
@@ -81,7 +116,9 @@ export async function xuLyGm(request, env, deps = {}) {
   });
   if (pt === "POST") tieuDe.set("content-type", "application/json");
 
+  // Doc HET than tra loi trong cung han: khong tra 200 roi de than bi cat giua chung khi het han (soi opus LOW-3).
   let tl;
+  let thanTl;
   try {
     tl = await goiRa(GOC_GM + duongCon + url.search, {
       method: pt,
@@ -91,21 +128,22 @@ export async function xuLyGm(request, env, deps = {}) {
       redirect: "manual",
       signal: AbortSignal.timeout(HAN_GOI_MS),
     });
+    if (tl.status >= 300 && tl.status < 400) {
+      await tl.body?.cancel().catch(() => {});
+      ghiNhatKy({ ben, pt, mau: phanLoai.mau, ket: "chuyen-huong", ma: tl.status });
+      return traLoi(502, "nha-in-chuyen-huong");
+    }
+    thanTl = tl.status === 204 || tl.status === 205 ? null : await tl.arrayBuffer();
   } catch (e) {
     ghiNhatKy({ ben, pt, mau: phanLoai.mau, ket: "loi-mang", ten: e && e.name });
-    // Lenh POST da gui ma khong co tra loi: khong biet nha in da nhan chua. Ben goi KHONG tu gui lai.
+    // Lenh POST da gui ma khong co / khong doc het tra loi: khong biet nha in da nhan chua. Ben goi KHONG tu gui lai.
     return traLoi(504, pt === "POST" ? "khong-ro-da-gui" : "nha-in-khong-tra-loi");
   }
 
-  if (tl.status >= 300 && tl.status < 400) {
-    ghiNhatKy({ ben, pt, mau: phanLoai.mau, ket: "chuyen-huong", ma: tl.status });
-    return traLoi(502, "nha-in-chuyen-huong");
-  }
   ghiNhatKy({ ben, pt, mau: phanLoai.mau, ket: "da-goi", ma: tl.status });
   // Chi chuyen than + content-type. Bo moi tieu de khac cua nha in (set-cookie, ...).
   const headers = new Headers({ "cache-control": "no-store", "x-content-type-options": "nosniff" });
   const ct = tl.headers.get("content-type");
   if (ct) headers.set("content-type", ct);
-  const khongThan = tl.status === 204 || tl.status === 205;
-  return new Response(khongThan ? null : tl.body, { status: tl.status, headers });
+  return new Response(thanTl, { status: tl.status, headers });
 }
