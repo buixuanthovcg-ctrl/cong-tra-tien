@@ -2,11 +2,25 @@
 
 Cong tra tien (cong khai, khong chua bi mat).
 
-## Trang thai: khung P3 (ban khung)
-- Chi co `GET` / `HEAD` `/suc-khoe` tra `{"ok":true,"phien_ban":"khung-p3-v1"}`.
+## Trang thai: P3 buoc 2 (proxy Gearment danh sach trang)
+- `GET` / `HEAD` `/suc-khoe` tra `{"ok":true,"phien_ban":"p3-proxy-gm-v1"}`.
+- `GET` / `POST` `/gm/v3/<duong>`: proxy toi `https://apiv2.gearment.com/integration-handler/api/v3/<duong>`, chi cac cap
+  (phuong thuc, duong) trong `src/gearment-danh-sach.mjs`: doc catalog / don / nhap, bao gia, kiem vung giao, tao NHAP.
+  - Tao nhap `POST /orders/draft` chi cho qua khi than co `data.auto_approve === false` (Gearment mac dinh TU DUYET =
+    tu tru tien khi thieu truong nay). Cong gui ban than da chuan hoa (cai da soi).
+  - Lenh tra tien (`POST /orders/draft/{id}/approve`): 403 `phai-qua-y-dinh`. Chua co duong y dinh (PR sau).
+  - Moi cap khac: 403 `khong-trong-danh-sach`. Phuong thuc khac GET / POST: 405.
+- Ben goi gui `x-cong-ben` (backend | cskh | leona) + `x-cong-khoa` (khoa xin) + `x-cong-store` (so store). Cong tu gan
+  khoa Gearment cua store. Ben goi cam khoa Gearment / Authorization / Cookie = 400.
 - Moi duong khac: 404. Moi phuong thuc khac GET / HEAD: 405.
-- CHUA co ma tra tien, CHUA goi API nha in, CHUA doc bi mat / binding nao.
 - 0 phu thuoc npm, khong buoc build tuy bien.
+
+## Secret (owner go tren dashboard dien thoai, khong bao gio o repo)
+| Ten | Y nghia |
+|---|---|
+| `KHOA_XIN_BACKEND`, `KHOA_XIN_CSKH`, `KHOA_XIN_LEONA` | khoa xin moi ben, >= 32 ky tu ngau nhien. Thieu / ngan = ben do bi tu choi |
+| `GM_KEY_S<store>`, `GM_SECRET_S<store>` | khoa Gearment cua store (vd `GM_KEY_S74`). Thieu = 503 `chua-co-khoa-store` |
+Chua dat Secret nao thi moi lenh `/gm/v3` deu bi tu choi (fail-closed).
 
 ## Luat repo
 - Khong bao gio dua bi mat vao repo. Khoa nha in va ma 1 lan dang ky passkey: owner go vao Secret cua Worker tren dashboard dien thoai.
