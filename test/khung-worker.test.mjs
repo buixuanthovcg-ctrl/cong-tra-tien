@@ -14,7 +14,7 @@ async function goi(method, path) {
 test("GET /suc-khoe tra 200 ok", async () => {
   const { res, json } = await goi("GET", "/suc-khoe");
   assert.equal(res.status, 200);
-  assert.deepEqual(json, { ok: true, phien_ban: "khung-p3-v1" });
+  assert.deepEqual(json, { ok: true, phien_ban: "p3-proxy-gm-v1" });
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
 });
@@ -52,19 +52,24 @@ test("query string khong mo them duong", async () => {
 
 test("loi bat ngo tra 500 khong lo chi tiet", async () => {
   const hong = { url: "khong-phai-url", method: "GET" };
-  assert.throws(() => xuLy(hong));
+  await assert.rejects(() => xuLy(hong));
   const res = await worker.fetch(hong);
   assert.equal(res.status, 500);
   assert.deepEqual(await res.json(), { ok: false, loi: "loi-noi-bo" });
 });
 
-test("ma nguon khong goi fetch ra ngoai, khong doc env", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const ma = await readFile(new URL("../src/index.mjs", import.meta.url), "utf8");
-  const bo = ma.replace(/\/\/.*$/gm, "");
-  assert.ok(!/\bfetch\s*\(/.test(bo.replace(/async fetch\(request\)/, "")), "co goi fetch ra ngoai");
-  assert.ok(!/\benv\b/.test(bo), "co doc env / bi mat");
-  assert.ok(!/\bimport\b/.test(bo), "co import (phai 0 phu thuoc)");
+test("ma nguon 0 phu thuoc: chi import file cuc bo ./, khong goi fetch truc tiep (chi qua goiRa o proxy)", async () => {
+  const { readFile, readdir } = await import("node:fs/promises");
+  const thuMuc = new URL("../src/", import.meta.url);
+  const ds = await readdir(thuMuc);
+  assert.ok(ds.length >= 5);
+  for (const ten of ds) {
+    const ma = (await readFile(new URL(ten, thuMuc), "utf8")).replace(/\/\/.*$/gm, "");
+    for (const m of ma.matchAll(/\bimport\b[^"';]*["']([^"']+)["']/g)) assert.ok(m[1].startsWith("./"), `${ten} import ${m[1]}`);
+    assert.ok(!/\bimport\s*\(/.test(ma), `${ten} co import dong`);
+    const goiFetch = ma.replace(/async fetch\(request, env\)/, "").match(/\bfetch\s*\(/g) || [];
+    assert.equal(goiFetch.length, 0, `${ten} goi fetch truc tiep`);
+  }
 });
 
 test("du bo tieu de an toan o moi loai phan hoi (200, HEAD, 404, 405, 500)", async () => {
