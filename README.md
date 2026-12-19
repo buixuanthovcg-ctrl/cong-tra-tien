@@ -2,18 +2,39 @@
 
 Cong tra tien (cong khai, khong chua bi mat).
 
-## Trang thai: P3 buoc 2 (proxy Gearment danh sach trang)
-- `GET` / `HEAD` `/suc-khoe` tra `{"ok":true,"phien_ban":"p3-proxy-gm-v1"}`.
+## Trang thai: P3 buoc 3 (proxy Gearment danh sach trang + duong y dinh tra tien)
+- `GET` / `HEAD` `/suc-khoe` tra `{"ok":true,"phien_ban":"p3-y-dinh-v1"}`.
 - `GET` / `POST` `/gm/v3/<duong>`: proxy toi `https://apiv2.gearment.com/integration-handler/api/v3/<duong>`, chi cac cap
   (phuong thuc, duong) trong `src/gearment-danh-sach.mjs`: doc catalog / don / nhap, bao gia, kiem vung giao, tao NHAP.
   - Tao nhap `POST /orders/draft` chi cho qua khi than co `data.auto_approve === false` (Gearment mac dinh TU DUYET =
     tu tru tien khi thieu truong nay). Cong gui ban than da chuan hoa (cai da soi).
-  - Lenh tra tien (`POST /orders/draft/{id}/approve`): 403 `phai-qua-y-dinh`. Chua co duong y dinh (PR sau).
+  - Lenh tra tien (`POST /orders/draft/{id}/approve`): 403 `phai-qua-y-dinh`.
   - Moi cap khac: 403 `khong-trong-danh-sach`. Phuong thuc khac GET / POST: 405.
 - Ben goi gui `x-cong-ben` (backend | cskh | leona) + `x-cong-token` (khoa xin; ten co chu "token" de Cloudflare che trong nhat ky) + `x-cong-store` (so store). Cong tu gan
   khoa Gearment cua store. Ben goi cam khoa Gearment / Authorization / Cookie = 400.
 - Moi duong khac: 404. Moi phuong thuc khac GET / HEAD: 405.
 - 0 phu thuoc npm, khong buoc build tuy bien.
+
+### Duong y dinh (cua duy nhat toi lenh duyet nhap)
+- `POST /y-dinh` than `{"nha_in":"gearment","store":"74","ma_nhap":"...","ly_do":"...","phien":"..."}` (dung 5 truong, deu la chuoi).
+  Cong TU doc nhap o nha in (tien, Ref, trang thai lay tu nha in, khong tin ben goi), xet luat, trong luat thi goi lenh duyet DUNG 1 lan.
+- `GET /y-dinh/<id>`: xem 1 y dinh (`khong-ro` thi doi chieu lai voi nha in, chi doc). `GET /y-dinh/chuong`: cac y dinh qua 2 gio chua ro
+  ket qua; ben goi phai hoi dinh ky, cong chua tu day tin.
+- Ngoai luat = `cho-owner`, KHONG tra: Ref khac khuon, don da co dau tra, vuot tran don, vuot tran ngay (gio Viet Nam), chua dat tran.
+  Chua co buoc owner bam duyet (passkey, PR sau): y dinh `cho-owner` nam yen, xin lai thi xet lai tu dau.
+- `khong-ro` (het han, 5xx, 409...): giu dau + tinh vao tran ngay, KHONG BAO GIO tu gui lai.
+- Chong trung theo DON (id don + ma don kenh ban trong Ref), khong theo ma nhap: nhap thu 2, in lai `-r2` cua cung don deu `cho-owner`.
+- So cai la 1 Durable Object SQLite (`SoCai`, binding `SO_CAI`), tu tao khi deploy qua muc `migrations` trong `wrangler.jsonc`.
+- Gioi han da biet (doi chieu code backend 20/12/2026):
+  - Don da duyet TRUOC khi co cong khong co dau chong trung: phai nap dau ban dau truoc khi dat tran.
+  - Ref du phong `gm-h<ma bam>` (don tay ma dai) khong tach duoc store / don: `cho-owner`.
+  - 2 lan gui cac dong khac nhau cua CUNG 1 don bi coi la trung: lan 2 `cho-owner` (chu y, thien ve khong tra 2 lan).
+  - Don con "in lai" cua backend co id don + ma kenh RIENG nen khong trung don goc: chi bi chan boi tran don / tran ngay.
+| HTTP | Trang thai |
+|---|---|
+| 200 | `da-xac-nhan`, `da-duyet-ngoai` |
+| 202 | `cho-owner`, `da-chot`, `da-gui`, `khong-ro` (chua chac da tra) |
+| 409 | `tu-choi`, hoac nhap khong duyet duoc |
 
 ## Secret (owner go tren dashboard dien thoai, khong bao gio o repo)
 | Ten | Y nghia |
@@ -21,7 +42,8 @@ Cong tra tien (cong khai, khong chua bi mat).
 | `KHOA_XIN_BACKEND`, `KHOA_XIN_CSKH`, `KHOA_XIN_LEONA` | khoa xin moi ben, >= 32 ky tu ngau nhien. Thieu / ngan = ben do bi tu choi |
 | `STORE_CHO_BACKEND`, `STORE_CHO_CSKH`, `STORE_CHO_LEONA` | store moi ben duoc dung, so cach dau phay (vd `74,77`). Thieu = ben do khong dung store nao (403 `store-khong-thuoc-ben`) |
 | `GM_KEY_S<store>`, `GM_SECRET_S<store>` | khoa Gearment cua store (vd `GM_KEY_S74`). Thieu = 503 `chua-co-khoa-store` |
-Chua dat Secret nao thi moi lenh `/gm/v3` deu bi tu choi (fail-closed).
+| `TRAN_DON_CENT`, `TRAN_NGAY_CENT` | tran 1 don / 1 ngay tinh bang cent (vd `6000` = 60 USD). Thieu / sai khuon 1 trong 2 = KHONG tu tra don nao (`cho-owner`) |
+Chua dat Secret nao thi moi lenh `/gm/v3`, `/y-dinh` deu bi tu choi (fail-closed).
 - POST co query string: 403 `post-khong-nhan-query` (bo chuyen REST cua nha in co the ghep query vao than da soi).
 - Tao nhap: than chi duoc co 1 khoa cap tren `data`. Than toi da 256 KB.
 
@@ -36,6 +58,6 @@ Chua dat Secret nao thi moi lenh `/gm/v3` deu bi tu choi (fail-closed).
 
 ## Kiem cuc bo
 ```
-node --test test/*.test.mjs    # BAT BUOC ca 2 bo (khung + proxy Gearment); chi chay 1 file = chua kiem cong tien
+node --test test/*.test.mjs    # BAT BUOC du 4 bo (khung, proxy Gearment, so cai, y dinh); chi chay 1 file = chua kiem cong tien
 wrangler dev --port 8799 --env-file <file ngoai repo, khoa GIA>   # roi: curl http://127.0.0.1:8799/suc-khoe
 ```

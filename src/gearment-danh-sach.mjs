@@ -2,7 +2,7 @@
 // Moi cap (phuong thuc, duong) khong co o day = chan mac dinh.
 //
 //   cho-qua   : doc, bao gia, tao NHAP giu cho duyet. Khong tru tien.
-//   tra-tien  : lenh lam tru tien. Khoa xin KHONG BAO GIO goi duoc; chi di qua duong "y dinh" (pha sau).
+//   tra-tien  : lenh lam tru tien. Khoa xin KHONG BAO GIO goi duoc; chi di qua duong "y dinh" (src/y-dinh.mjs).
 //
 // Bay da biet (soi doi khang S5875): POST /orders/draft ma thieu `auto_approve:false` thi Gearment TU DUYET sau khi
 // xac minh dia chi ("Omitted = true") = tu tru tien. Nen tao nhap chi cho qua khi than co data.auto_approve === false.
