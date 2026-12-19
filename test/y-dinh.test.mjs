@@ -280,11 +280,11 @@ test("H1: nhap dau cho-owner / tu-choi roi owner duyet tay, nhap thu 2 cung don 
   assert.equal(b.ni.soDuyet(), 1);
 });
 
-test("H1b: da co don mang dung Ref, hoac khong doc duoc danh sach don (500, thieu data) = cho-owner + giu dau, khong duyet", async () => {
+test("H1b: da co don mang dung Ref, hoac khong doc duoc danh sach don (500, thieu data, bo loc tra don khac) = cho-owner + giu dau, khong duyet", async () => {
   const a = dung({ A: { ref: REF, cent: 100 } }, { don: [{ reference_id: REF }] });
   assert.equal((await a.xin("A")).j.y_dinh.ghi_chu, "da-co-don-cung-ref");
   assert.equal(a.ni.soDuyet(), 0);
-  for (const hong of [() => new Response("x", { status: 500 }), () => Response.json({ paging: {} })]) {
+  for (const hong of [() => new Response("x", { status: 500 }), () => Response.json({ paging: {} }), () => Response.json({ data: [{ reference_id: "khac" }] })]) {
     const b = dung({ A: { ref: REF, cent: 100 }, B: { ref: REF + "-r2", cent: 100 } });
     const f = b.ni.f;
     b.ni.f = async (url, init) => (new URL(url).pathname.endsWith("/orders") ? hong() : f(url, init));
@@ -292,6 +292,40 @@ test("H1b: da co don mang dung Ref, hoac khong doc duoc danh sach don (500, thie
     b.ni.f = f;
     assert.equal((await b.xin("B")).j.y_dinh.ghi_chu, "don-da-co-dau-tra");
     assert.equal(b.ni.soDuyet(), 0);
+  }
+});
+
+test("G3: gia / Ref / trang thai nhap doi sau luc xet luat: KHONG gui lenh duyet; xin lai thi xet theo gia moi", async () => {
+  const ca = [
+    [(n) => { n.cent = 50000; }, "tu-choi", "vuot-tran-don,vuot-tran-ngay"], [(n) => { n.ref = "gm-s74-o5-l1"; }, "tu-choi", null],
+    [(n) => { n.status = "VENDOR_ORDER_DRAFT_STATUS_DELETED"; }, "tu-choi", null], [(n) => { n.ma = "KHAC"; }, "tu-choi", null],
+    [(n) => { n.is_approved = true; n.cent = 1200; }, "da-xac-nhan", null],
+  ];
+  for (const [doi, mong, sau] of ca) {
+    const nhap = { N1: { ref: REF, cent: 1000 } };
+    const { ni, xin } = dung(nhap);
+    const f = ni.f;
+    ni.f = async (url, init) => { const r = await f(url, init); if (new URL(url).pathname.endsWith("/orders")) doi(nhap.N1); return r; };
+    const r = await xin("N1");
+    assert.equal(r.j.y_dinh.trang_thai, mong, String(doi));
+    assert.equal(r.j.y_dinh.ghi_chu, mong === "tu-choi" ? "nhap-doi-truoc-khi-gui" : "duyet-ngoai-truoc-khi-gui");
+    if (mong === "da-xac-nhan") assert.equal(r.j.y_dinh.tong_cent, 1200);
+    ni.f = f;
+    if (sau) assert.equal((await xin("N1")).j.y_dinh.ghi_chu, sau);
+    assert.equal(ni.soDuyet(), 0);
+  }
+});
+
+test("G4: da duyet ma ghi so loi: 1 lan thi tu ghi lai; loi han thi xin lai ra da-xac-nhan ngay, khong duyet lan 2", async () => {
+  for (const soLoi of [1, 2]) {
+    const { ni, xin, env } = dung({ N1: { ref: REF, cent: 1000 } });
+    const that = env.SO_CAI.get;
+    let con = soLoi;
+    env.SO_CAI.get = () => ({ fetch: async (u, i) => { if (JSON.parse(i.body).lenh === "ket" && con-- > 0) throw new Error("dut"); return that().fetch(u, i); } });
+    if (soLoi === 1) assert.equal((await xin("N1")).j.y_dinh.trang_thai, "da-xac-nhan");
+    else await assert.rejects(() => xin("N1"));
+    assert.equal((await xin("N1")).j.y_dinh.trang_thai, "da-xac-nhan");
+    assert.equal(ni.soDuyet(), 1);
   }
 });
 

@@ -17,7 +17,8 @@ Cong tra tien (cong khai, khong chua bi mat).
 
 ### Duong y dinh (cua duy nhat toi lenh duyet nhap)
 - `POST /y-dinh` than `{"nha_in":"gearment","store":"74","ma_nhap":"...","ly_do":"...","phien":"..."}` (dung 5 truong, deu la chuoi).
-  Cong TU doc nhap o nha in (tien, Ref, trang thai lay tu nha in, khong tin ben goi), xet luat, trong luat thi goi lenh duyet DUNG 1 lan.
+  Cong TU doc nhap o nha in (tien, Ref, trang thai lay tu nha in, khong tin ben goi), xet luat, trong luat thi doc lai nhap sat truoc khi gui
+  (gia / Ref / trang thai doi = khong gui, `tu-choi`), roi goi lenh duyet DUNG 1 lan.
 - `GET /y-dinh/<id>`: xem 1 y dinh (`khong-ro` thi doi chieu lai voi nha in, chi doc). `GET /y-dinh/chuong`: cac y dinh qua 2 gio chua ro
   ket qua; ben goi phai hoi dinh ky, cong chua tu day tin.
 - Ngoai luat = `cho-owner`, KHONG tra: Ref khac khuon, don da co dau tra, vuot tran don, vuot tran ngay (gio Viet Nam), chua dat tran.
@@ -35,7 +36,7 @@ Cong tra tien (cong khai, khong chua bi mat).
   - Nhap duyet tay ma CHUA TUNG xin qua cong: cong khong biet, nhap thu 2 cua don do van co the duoc tra.
   - 2 nhap cung don da cung xin qua cong ma chua nhap nao tra: ca 2 nam `cho-owner`, owner chon 1.
   - Ref do ben goi dat luc tao nhap: lo khoa xin thi ke gian bia duoc id don moi, chi con 2 tran chan. Tran ngay dung chung moi ben.
-  - `khong-ro` ma nha in mai khong bao da duyet: nam yen, chua co lenh go tay (can buoc owner, PR sau).
+  - `khong-ro` ma nha in mai khong bao da duyet (ke ca khi dut ngay truoc lenh duyet): nam yen, chua co lenh go tay (can buoc owner, PR sau).
 | HTTP | Trang thai |
 |---|---|
 | 200 | `da-xac-nhan`, `da-duyet-ngoai` |
