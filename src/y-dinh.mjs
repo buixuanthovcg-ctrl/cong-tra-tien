@@ -59,7 +59,7 @@ async function doiChieu(goiRa, env, y, gio) {
   return y;
 }
 
-/** Ghi ket qua vao so; so loi thoang qua thi ghi lai 1 lan (ghi trung vo hai: `ket` chi nhan tu da-gui / khong-ro). */
+/** Ghi ket qua vao so; so loi thoang qua thi ghi lai 1 lan (ghi trung vo hai: `ket` doi dung luot chot). */
 async function ghiKet(env, v) {
   try {
     return await goiSo(env, { lenh: "ket", ...v });
@@ -69,14 +69,14 @@ async function ghiKet(env, v) {
 }
 
 async function guiDuyet(goiRa, env, khoa, y, gio) {
-  if (!(await goiSo(env, { lenh: "gui", id: y.id, luc: gio() }))) return goiSo(env, { lenh: "xem", id: y.id, luc: gio() });
+  if (!(await goiSo(env, { lenh: "gui", id: y.id, luot: y.luot, luc: gio() }))) return goiSo(env, { lenh: "xem", id: y.id, luc: gio() });
   // Doc lai SAT truoc lenh duyet: gia / Ref / trang thai doi sau luc xet luat thi khong gui (soi Grok HIGH S10503).
   const truoc = await docNhap(goiRa, khoa, y.ma_nhap);
   if (truoc && truoc.daDuyet === true) {
-    return ghiKet(env, { id: y.id, den: "da-xac-nhan", ghi_chu: "duyet-ngoai-truoc-khi-gui", tong_sau: truoc.tongCent, luc: gio() });
+    return ghiKet(env, { id: y.id, luot: y.luot, den: "da-xac-nhan", ghi_chu: "duyet-ngoai-truoc-khi-gui", tong_sau: truoc.tongCent, luc: gio() });
   }
   if (!truoc || truoc.trangThai !== "DRAFT" || truoc.daDuyet !== false || truoc.tongCent !== y.tong_cent || truoc.ref !== y.ref) {
-    return ghiKet(env, { id: y.id, den: "tu-choi", ghi_chu: "nhap-doi-truoc-khi-gui", tong_sau: null, luc: gio() });
+    return ghiKet(env, { id: y.id, luot: y.luot, den: "tu-choi", ghi_chu: "nhap-doi-truoc-khi-gui", tong_sau: null, luc: gio() });
   }
   const kq = await duyetNhap(goiRa, khoa, y.ma_nhap);
   // Doc lai sau khi goi: lay tong that da duyet, va chi nha dau khi nha in noi ro nhap van CHUA duyet.
@@ -89,7 +89,7 @@ async function guiDuyet(goiRa, env, khoa, y, gio) {
   } else if (kq.ket === "tu-choi" && n && n.trangThai === "DRAFT" && n.daDuyet === false) {
     den = "tu-choi";
   }
-  return ghiKet(env, { id: y.id, den, ghi_chu: ghiChu, tong_sau: den === "da-xac-nhan" && n ? n.tongCent : null, luc: gio() });
+  return ghiKet(env, { id: y.id, luot: y.luot, den, ghi_chu: ghiChu, tong_sau: den === "da-xac-nhan" && n ? n.tongCent : null, luc: gio() });
 }
 
 export async function xuLyYDinh(request, env, deps = {}) {

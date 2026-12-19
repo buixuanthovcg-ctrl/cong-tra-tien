@@ -18,8 +18,8 @@ Cong tra tien (cong khai, khong chua bi mat).
 ### Duong y dinh (cua duy nhat toi lenh duyet nhap)
 - `POST /y-dinh` than `{"nha_in":"gearment","store":"74","ma_nhap":"...","ly_do":"...","phien":"..."}` (dung 5 truong, deu la chuoi).
   Cong TU doc nhap o nha in (tien, Ref, trang thai lay tu nha in, khong tin ben goi), xet luat, trong luat thi doc lai nhap sat truoc khi gui
-  (gia / Ref / trang thai doi = khong gui, `tu-choi`), roi goi lenh duyet DUNG 1 lan.
-- `GET /y-dinh/<id>`: xem 1 y dinh (`khong-ro` thi doi chieu lai voi nha in, chi doc). `GET /y-dinh/chuong`: cac y dinh qua 2 gio chua ro
+  (gia / Ref / trang thai doi, hoac khong doc duoc = khong gui, `tu-choi`; da duyet tay = khong gui, `da-xac-nhan`), roi goi lenh duyet DUNG 1 lan.
+- `GET /y-dinh/<id>`: xem 1 y dinh (`da-gui` / `khong-ro` thi doi chieu lai voi nha in, chi doc). `GET /y-dinh/chuong`: cac y dinh qua 2 gio chua ro
   ket qua; ben goi phai hoi dinh ky, cong chua tu day tin.
 - Ngoai luat = `cho-owner`, KHONG tra: Ref khac khuon, don da co dau tra, vuot tran don, vuot tran ngay (gio Viet Nam), chua dat tran.
   Chua co buoc owner bam duyet (passkey, PR sau): y dinh `cho-owner` nam yen, xin lai thi xet lai tu dau.
@@ -34,6 +34,7 @@ Cong tra tien (cong khai, khong chua bi mat).
   - 2 lan gui cac dong khac nhau cua CUNG 1 don bi coi la trung: lan 2 `cho-owner` (chu y, thien ve khong tra 2 lan).
   - Don con "in lai" cua backend co id don + ma kenh RIENG nen khong trung don goc: chi bi chan boi tran don / tran ngay.
   - Nhap duyet tay ma CHUA TUNG xin qua cong: cong khong biet, nhap thu 2 cua don do van co the duoc tra.
+  - Tran ngay khong tinh nhap `da-duyet-ngoai` (duyet tay, khong phai tien cong chi).
   - 2 nhap cung don da cung xin qua cong ma chua nhap nao tra: ca 2 nam `cho-owner`, owner chon 1.
   - Ref do ben goi dat luc tao nhap: lo khoa xin thi ke gian bia duoc id don moi, chi con 2 tran chan. Tran ngay dung chung moi ben.
   - `khong-ro` ma nha in mai khong bao da duyet (ke ca khi dut ngay truoc lenh duyet): nam yen, chua co lenh go tay (can buoc owner, PR sau).

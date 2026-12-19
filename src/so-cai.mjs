@@ -31,6 +31,7 @@ export class SoCai {
         id TEXT PRIMARY KEY, ben TEXT NOT NULL, nha_in TEXT NOT NULL, store TEXT NOT NULL, ma_nhap TEXT NOT NULL,
         ref TEXT NOT NULL, tong_cent INTEGER, ly_do TEXT NOT NULL, phien TEXT NOT NULL, trang_thai TEXT NOT NULL,
         ghi_chu TEXT NOT NULL DEFAULT '', ngay TEXT, tao_luc INTEGER NOT NULL, chot_luc INTEGER, cap_nhat_luc INTEGER NOT NULL,
+        luot INTEGER NOT NULL DEFAULT 1,
         UNIQUE (nha_in, store, ma_nhap));
       CREATE TABLE IF NOT EXISTS dau_tra (khoa TEXT NOT NULL, y_dinh_id TEXT NOT NULL, luc INTEGER NOT NULL, PRIMARY KEY (khoa, y_dinh_id));`);
   }
@@ -83,26 +84,28 @@ export class SoCai {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET ben = excluded.ben, ref = excluded.ref, tong_cent = excluded.tong_cent, ly_do = excluded.ly_do,
         phien = excluded.phien, trang_thai = excluded.trang_thai, ghi_chu = excluded.ghi_chu, ngay = excluded.ngay,
-        chot_luc = excluded.chot_luc, cap_nhat_luc = excluded.cap_nhat_luc`,
+        chot_luc = excluded.chot_luc, cap_nhat_luc = excluded.cap_nhat_luc, luot = y_dinh.luot + 1`,
     id, v.ben, v.nha_in, v.store, v.ma_nhap, v.ref, v.tong_cent, v.ly_do, v.phien, tt, ghiChu,
     chot ? ngay : null, v.luc, chot ? v.luc : null, v.luc);
     for (const k of v.khoa) this.hang("INSERT OR IGNORE INTO dau_tra (khoa, y_dinh_id, luc) VALUES (?, ?, ?)", k, id, v.luc);
     return { gui: chot, y_dinh: this.xem({ id, luc: v.luc }) };
   }
 
-  /** da-chot -> da-gui. false = khong con o da-chot (qua han, lenh khac): KHONG duoc goi nha in. */
-  gui({ id, luc }) {
+  /** da-chot -> da-gui. false = khong con o da-chot (qua han, lenh khac), hoac so da sang luot chot moi: KHONG duoc goi nha in. */
+  gui({ id, luot, luc }) {
     const y = this.xem({ id, luc });
-    if (!y || y.trang_thai !== "da-chot") return false;
+    if (!y || y.trang_thai !== "da-chot" || y.luot !== luot) return false;
     this.hang("UPDATE y_dinh SET trang_thai = 'da-gui', cap_nhat_luc = ? WHERE id = ?", luc, id);
     return true;
   }
 
-  /** Ghi ket qua goi nha in. tu-choi (nha tien trong ngay) chi tu da-gui; da-xac-nhan tu da-gui / khong-ro. */
-  ket({ id, den, ghi_chu, tong_sau, luc }) {
+  /** Ghi ket qua goi nha in. tu-choi (nha tien trong ngay) chi tu da-gui; da-xac-nhan tu da-gui / khong-ro.
+   *  tu-choi / khong-ro phai dung LUOT chot da gui: lenh cu ghi tre khong duoc de len luot moi dang tra (soi opus MED S10503). */
+  ket({ id, luot, den, ghi_chu, tong_sau, luc }) {
     const tu = { "da-xac-nhan": ["da-gui", "khong-ro"], "khong-ro": ["da-gui"], "tu-choi": ["da-gui"] }[den];
     const y = this.xem({ id, luc });
     if (!tu || !y || !tu.includes(y.trang_thai)) return y;
+    if (den !== "da-xac-nhan" && y.luot !== luot) return y;
     this.hang("UPDATE y_dinh SET trang_thai = ?, ghi_chu = ?, tong_cent = COALESCE(?, tong_cent), cap_nhat_luc = ? WHERE id = ?",
       den, ghi_chu, tong_sau ?? null, luc, id);
     return this.xem({ id, luc });
