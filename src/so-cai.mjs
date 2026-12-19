@@ -6,12 +6,14 @@
 //   da-chot        : dau chong trung + tien trong ngay DA ghi, chua goi nha in.
 //   da-gui         : ghi ngay truoc khi goi lenh duyet.
 //   khong-ro       : khong biet nha in da nhan chua. GIU dau, KHONG BAO GIO tu gui lai; chi doi chieu len da-xac-nhan.
-//   tu-choi        : nha in chac chan chua duyet (da doc lai nhap). Nha dau, duoc xin lai.
-//   cho-owner      : ngoai luat, chua giu dau nao; xin lai thi xet lai tu dau.
-//   da-duyet-ngoai : nhap da duyet khong qua cong. Giu dau de nhap thu 2 khong tu tra.
+//   tu-choi        : chac chan chua duyet (nha in tu choi + da doc lai nhap, hoac dut TRUOC khi gui). Chinh nhap nay xin lai duoc.
+//   cho-owner      : ngoai luat; xin lai thi xet lai tu dau.
+//   da-duyet-ngoai : nhap da duyet khong qua cong.
+// Dau chong trung ghi cho MOI nhap tung xin va KHONG BAO GIO xoa: owner co the duyet tay nhap cho-owner / tu-choi ma cong
+// khong biet, nen nhap thu 2 cua cung don luon phai qua owner (soi opus HIGH S10503).
 
 const GIU_TIEN = "('da-chot','da-gui','khong-ro','da-xac-nhan')";
-const KHONG_XET_LAI = ["da-chot", "da-gui", "khong-ro", "da-xac-nhan", "da-duyet-ngoai"];
+export const KHONG_XET_LAI = ["da-chot", "da-gui", "khong-ro", "da-xac-nhan", "da-duyet-ngoai"];
 export const HAN_DANG_GUI_MS = 5 * 60_000; // 1 luot gui dai nhat khoang 1 phut; qua 5 phut = tien trinh da chet giua chung
 export const HAN_CHUONG_MS = 2 * 3600_000;
 
@@ -43,10 +45,12 @@ export class SoCai {
     return this.kho.sql.exec(cau, ...thamSo).toArray();
   }
 
-  /** Doc 1 y dinh theo id, hoac theo (nha_in, store, ma_nhap). Dang gui qua han = khong-ro. */
+  /** Doc 1 y dinh theo id, hoac theo (nha_in, store, ma_nhap). Qua han: da-gui = khong-ro; da-chot = tu-choi (lenh duyet chi goi sau da-gui). */
   xem({ id, nha_in, store, ma_nhap, luc }) {
-    this.hang("UPDATE y_dinh SET trang_thai = 'khong-ro', ghi_chu = 'dut-giua-chung', cap_nhat_luc = ? WHERE trang_thai IN ('da-chot','da-gui') AND chot_luc <= ?",
-      luc, luc - HAN_DANG_GUI_MS);
+    for (const [tu, den, ghiChu] of [["da-gui", "khong-ro", "dut-giua-chung"], ["da-chot", "tu-choi", "dut-truoc-khi-gui"]]) {
+      this.hang("UPDATE y_dinh SET trang_thai = ?, ghi_chu = ?, cap_nhat_luc = ? WHERE trang_thai = ? AND chot_luc <= ?",
+        den, ghiChu, luc, tu, luc - HAN_DANG_GUI_MS);
+    }
     const r = id ? this.hang("SELECT * FROM y_dinh WHERE id = ?", id)
       : this.hang("SELECT * FROM y_dinh WHERE nha_in = ? AND store = ? AND ma_nhap = ?", nha_in, store, ma_nhap);
     return r[0] || null;
@@ -66,6 +70,7 @@ export class SoCai {
     const ngoai = [];
     if (v.khoa.length === 0) ngoai.push("ref-khac-khuon");
     if (trung) ngoai.push("don-da-co-dau-tra");
+    if (v.co_don) ngoai.push("da-co-don-cung-ref");
     if (v.tran_don === null || v.tran_ngay === null) ngoai.push("chua-dat-tran");
     else {
       if (!(v.tong_cent <= v.tran_don)) ngoai.push("vuot-tran-don");
@@ -81,10 +86,7 @@ export class SoCai {
         chot_luc = excluded.chot_luc, cap_nhat_luc = excluded.cap_nhat_luc`,
     id, v.ben, v.nha_in, v.store, v.ma_nhap, v.ref, v.tong_cent, v.ly_do, v.phien, tt, ghiChu,
     chot ? ngay : null, v.luc, chot ? v.luc : null, v.luc);
-    // Moi nhap giu dau RIENG (khoa + y_dinh_id): nhap nay bi tu-choi khong duoc xoa dau cua nhap khac cung don.
-    if (tt !== "cho-owner") {
-      for (const k of v.khoa) this.hang("INSERT OR IGNORE INTO dau_tra (khoa, y_dinh_id, luc) VALUES (?, ?, ?)", k, id, v.luc);
-    }
+    for (const k of v.khoa) this.hang("INSERT OR IGNORE INTO dau_tra (khoa, y_dinh_id, luc) VALUES (?, ?, ?)", k, id, v.luc);
     return { gui: chot, y_dinh: this.xem({ id, luc: v.luc }) };
   }
 
@@ -96,14 +98,13 @@ export class SoCai {
     return true;
   }
 
-  /** Ghi ket qua goi nha in. tu-choi (nha dau) chi tu da-gui; da-xac-nhan tu da-gui / khong-ro. */
+  /** Ghi ket qua goi nha in. tu-choi (nha tien trong ngay) chi tu da-gui; da-xac-nhan tu da-gui / khong-ro. */
   ket({ id, den, ghi_chu, tong_sau, luc }) {
     const tu = { "da-xac-nhan": ["da-gui", "khong-ro"], "khong-ro": ["da-gui"], "tu-choi": ["da-gui"] }[den];
     const y = this.xem({ id, luc });
     if (!tu || !y || !tu.includes(y.trang_thai)) return y;
     this.hang("UPDATE y_dinh SET trang_thai = ?, ghi_chu = ?, tong_cent = COALESCE(?, tong_cent), cap_nhat_luc = ? WHERE id = ?",
       den, ghi_chu, tong_sau ?? null, luc, id);
-    if (den === "tu-choi") this.hang("DELETE FROM dau_tra WHERE y_dinh_id = ?", id);
     return this.xem({ id, luc });
   }
 

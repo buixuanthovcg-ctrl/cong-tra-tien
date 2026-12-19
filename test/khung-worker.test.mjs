@@ -74,7 +74,7 @@ test("ma nguon 0 phu thuoc: chi import file cuc bo ./, khong goi fetch truc tiep
     for (const m of ma.matchAll(/\bimport\b[^"';]*["']([^"']+)["']/g)) assert.ok(m[1].startsWith("./"), `${ten} import ${m[1]}`);
     assert.ok(!/\bimport\s*\(/.test(ma), `${ten} co import dong`);
     // Duoc phep: khai bao ham fetch cua Worker / Durable Object, va 1 loi goi so cai noi bo (binding SO_CAI) o y-dinh.mjs.
-    const bo = ma.replace(/async fetch\(request(, env)?\)/, "")
+    const bo = ma.replace(/async fetch\(request(, env, ctx)?\)/, "")
       .replace(ten === "y-dinh.mjs" ? 'env.SO_CAI.get(env.SO_CAI.idFromName("so-cai")).fetch(' : "\0", "");
     const goiFetch = bo.match(/\bfetch\s*\(/g) || [];
     assert.equal(goiFetch.length, 0, `${ten} goi fetch truc tiep`);

@@ -22,7 +22,7 @@ function so() {
 const chot = (n, khoa, cent, them = {}) => ({ lenh: "chot", id_moi: "id-" + n, ben: "backend", nha_in: "gearment", store: "74", ma_nhap: n, ref: "r",
   ly_do: "x", phien: "S1", khoa, tong_cent: cent, da_duyet: false, tran_don: 6000, tran_ngay: 10000, ...them });
 
-test("chong trung theo don, khong theo ma nhap; tu-choi nha dau", async () => {
+test("chong trung theo don, khong theo ma nhap; tu-choi GIU dau: chi chinh nhap do xin lai duoc", async () => {
   const s = so();
   assert.equal((await s(chot("A", ["o1", "k1"], 1000))).gui, true);
   assert.equal((await s(chot("A", ["o1", "k1"], 1000))).gui, false);
@@ -30,7 +30,12 @@ test("chong trung theo don, khong theo ma nhap; tu-choi nha dau", async () => {
   assert.equal(await s({ lenh: "gui", id: "id-A" }), true);
   assert.equal(await s({ lenh: "gui", id: "id-A" }), false);
   assert.equal((await s({ lenh: "ket", id: "id-A", den: "tu-choi", ghi_chu: "" })).trang_thai, "tu-choi");
-  assert.equal((await s(chot("B", ["o1"], 1))).gui, true);
+  assert.equal((await s(chot("C", ["o1"], 1))).y_dinh.ghi_chu, "don-da-co-dau-tra");
+  const t = so();
+  await t(chot("A", ["o1"], 1000));
+  await t({ lenh: "gui", id: "id-A" });
+  await t({ lenh: "ket", id: "id-A", den: "tu-choi", ghi_chu: "" });
+  assert.equal((await t(chot("A", ["o1"], 1000))).gui, true);
 });
 
 test("nhap B duyet ngoai cong giu dau RIENG: nhap A cung don bi tu-choi khong xoa dau cua B, A xin lai khong duoc tra", async () => {
@@ -77,11 +82,14 @@ test("tran don, tran ngay tinh ca khong-ro, sang ngay VN moi; thieu tran; Ref la
   assert.equal(ngayVn(Date.parse("2026-12-18T16:59:59Z")), "2026-12-18");
 });
 
-test("chet giua chung qua 5 phut = khong-ro, het duoc gui; chuong dung 2 gio", async () => {
+test("chet giua chung qua 5 phut: da-chot = tu-choi (chua gui), da-gui = khong-ro; chuong dung 2 gio", async () => {
   const s = so();
   await s(chot("A", ["a"], 1));
   assert.equal(await s({ lenh: "gui", id: "id-A", luc: LUC0 + 300_000 }), false);
-  assert.equal((await s({ lenh: "xem", id: "id-A" })).trang_thai, "khong-ro");
+  assert.equal((await s({ lenh: "xem", id: "id-A" })).trang_thai, "tu-choi");
+  assert.equal((await s(chot("A", ["a"], 1))).gui, true);
+  assert.equal(await s({ lenh: "gui", id: "id-A", luc: LUC0 + 299_999 }), true);
+  assert.equal((await s({ lenh: "xem", id: "id-A", luc: LUC0 + 300_000 })).trang_thai, "khong-ro");
   assert.equal((await s({ lenh: "chuong", luc: LUC0 + 7_199_999 })).length, 0);
   assert.equal((await s({ lenh: "chuong", luc: LUC0 + 7_200_000 })).length, 1);
 });

@@ -114,10 +114,11 @@ export async function duyetNhap(goiRa, khoa, maNhap) {
   return { ket: TU_CHOI_CHAC.includes(ma) ? "tu-choi" : "khong-ro", ma };
 }
 
-/** Da co DON (nhap da thanh don that) mang dung Ref nay chua. true = chac chan co; false = khong thay / khong doc duoc. */
+/** Da co DON (nhap da thanh don that) mang dung Ref nay chua: "co" | "khong" | "khong-ro" (khong doc duoc). */
 export async function coDonTheoRef(goiRa, khoa, ref) {
   const { ma, json } = await goiJson(goiRa, khoa, "GET", `/orders?filter.reference_ids=${encodeURIComponent(ref)}&paging.limit=20`);
-  return ma === 200 && !!json && Array.isArray(json.data) && json.data.some((d) => d && d.reference_id === ref);
+  if (ma !== 200 || !json || !Array.isArray(json.data)) return "khong-ro";
+  return json.data.some((d) => d && d.reference_id === ref) ? "co" : "khong";
 }
 
 /**

@@ -7,7 +7,7 @@
 import { traJson, traLoi } from "./phan-hoi.mjs";
 import { xacMinhBen, benDuocDungStore, coTieuDeCam } from "./khoa-xin.mjs";
 import { coDonTheoRef, docLuongGioiHan, docNhap, duyetNhap, khoaStore, tachRef } from "./gearment-goi.mjs";
-import { HAN_CHUONG_MS } from "./so-cai.mjs";
+import { HAN_CHUONG_MS, KHONG_XET_LAI } from "./so-cai.mjs";
 
 const THAN_TOI_DA = 4096;
 const TRUONG = ["nha_in", "store", "ma_nhap", "ly_do", "phien"];
@@ -53,7 +53,7 @@ async function doiChieu(goiRa, env, y, gio) {
   const khoa = khoaStore(env, y.store);
   if (y.trang_thai !== "khong-ro" || !khoa) return y;
   const n = await docNhap(goiRa, khoa, y.ma_nhap);
-  if ((n && n.daDuyet === true) || (await coDonTheoRef(goiRa, khoa, y.ref))) {
+  if ((n && n.daDuyet === true) || (await coDonTheoRef(goiRa, khoa, y.ref)) === "co") {
     return goiSo(env, { lenh: "ket", id: y.id, den: "da-xac-nhan", ghi_chu: "doi-chieu", tong_sau: n ? n.tongCent : null, luc: gio() });
   }
   return y;
@@ -121,20 +121,27 @@ export async function xuLyYDinh(request, env, deps = {}) {
     return traYDinh(y, gio());
   };
   const cu = await goiSo(env, { lenh: "xem", nha_in: t.nha_in, store: t.store, ma_nhap: t.ma_nhap, luc: gio() });
-  if (cu && cu.trang_thai === "khong-ro") return ket(await doiChieu(goiRa, env, cu, gio));
+  // Da chot / da tra thi tra theo so ngay: nhap da luu tru hay mat o nha in khong duoc bien thanh loi "chua tra" (soi opus MED).
+  if (cu && KHONG_XET_LAI.includes(cu.trang_thai)) return ket(await doiChieu(goiRa, env, cu, gio));
 
   const n = await docNhap(goiRa, khoa, t.ma_nhap);
   if (!n) return traLoi(502, "khong-doc-duoc-nhap");
   const r = tachRef(n.ref);
   if (r && r.store !== t.store) return traLoi(409, "ref-khac-store");
-  const daDuyet = n.daDuyet === true && ["DRAFT", "AWAITING_CHECKOUT", "CHECKED_OUT"].includes(n.trangThai);
+  const daDuyet = n.daDuyet === true; // trang thai nao cung ghi so, de nhap khac cung don khong tu tra
   if (!daDuyet) {
     if (n.trangThai !== "DRAFT" || n.daDuyet !== false) return traLoi(409, "nhap-khong-duyet-duoc");
     if (n.tongCent === null || n.tongCent <= 0) return traLoi(409, "nhap-chua-dinh-gia");
   }
+  const coDon = r && !daDuyet ? await coDonTheoRef(goiRa, khoa, n.ref) : "khong";
+  if (coDon === "khong-ro") return traLoi(502, "khong-doc-duoc-don");
   const kq = await goiSo(env, {
-    lenh: "chot", id_moi: crypto.randomUUID(), ben, ...t, ref: n.ref, khoa: r ? r.khoa : [], tong_cent: n.tongCent, da_duyet: daDuyet,
+    lenh: "chot", id_moi: crypto.randomUUID(), ben, ...t, ref: n.ref, khoa: r ? r.khoa : [], tong_cent: n.tongCent, da_duyet: daDuyet, co_don: coDon === "co",
     tran_don: docTran(env, "TRAN_DON_CENT"), tran_ngay: docTran(env, "TRAN_NGAY_CENT"), luc: gio(),
   });
-  return ket(kq.gui ? await guiDuyet(goiRa, env, khoa, kq.y_dinh, gio) : kq.y_dinh);
+  if (!kq.gui) return ket(kq.y_dinh);
+  const viec = guiDuyet(goiRa, env, khoa, kq.y_dinh, gio);
+  // Ben goi ngat ket noi giua chung: van lam not lenh duyet + ghi so.
+  if (deps.ctx) deps.ctx.waitUntil(viec.catch(() => {}));
+  return ket(await viec);
 }

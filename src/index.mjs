@@ -38,9 +38,9 @@ export async function xuLy(request, env, deps) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
-      return await xuLy(request, env);
+      return await xuLy(request, env, { ctx });
     } catch (e) {
       // Chi ghi ten loi, khong ghi du lieu request.
       console.error("loi-noi-bo", e && e.name);

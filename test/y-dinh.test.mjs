@@ -69,7 +69,7 @@ function dung(nhap, tuyChon = {}) {
       method: pt, headers: { "x-cong-ben": ben, "x-cong-token": khoa, ...tieuDe },
       body: than === undefined ? undefined : typeof than === "string" ? than : JSON.stringify(than),
     });
-    const res = await xuLy(req, env, { fetch: ni.f, gio: () => dh.luc });
+    const res = await xuLy(req, env, { fetch: (...a) => ni.f(...a), gio: () => dh.luc });
     return { ma: res.status, j: await res.json() };
   };
   const xin = (ma_nhap, them = {}, tc) => goi("POST", "/y-dinh", { nha_in: "gearment", store: "74", ma_nhap, ly_do: "don khach", phien: "S1", ...them }, tc);
@@ -152,7 +152,7 @@ test("het han nhung nha in DA duyet: doc lai thay ngay = da-xac-nhan", async () 
   assert.equal((await xin("N1")).j.y_dinh.trang_thai, "da-xac-nhan");
 });
 
-test("tu-choi chac chan (403) nha dau va tien ngay, xin lai duoc; 403 ma khong doc lai duoc nhap = khong-ro", async () => {
+test("tu-choi chac chan (403) nha tien ngay, chinh nhap do xin lai duoc; 403 ma khong doc lai duoc nhap = khong-ro", async () => {
   let ma = 403;
   const a = dung({ N1: { ref: REF, cent: 6000 } }, { duyet: () => Response.json({ is_approved: ma === 200 }, { status: ma }) });
   const r = await a.xin("N1");
@@ -228,18 +228,70 @@ test("nhap da duyet ngoai cong: ghi dau, khong goi duyet, nhap thu 2 cua don do 
   assert.equal(ni.soDuyet(), 0);
 });
 
-test("chet giua chung (da-chot / da-gui): qua 5 phut thanh khong-ro, khong bao gio gui lai", async () => {
-  for (const tt of ["da-chot", "da-gui"]) {
-    const { ni, xin, env, dh } = dung({ N1: { ref: REF, cent: 1000 } });
+test("chet giua chung qua 5 phut: da-gui = khong-ro, khong gui lai; da-chot = chua gui, xin lai duoc duyet 1 lan", async () => {
+  for (const [tt, sau, soLan] of [["da-gui", "khong-ro", 0], ["da-chot", "da-xac-nhan", 1]]) {
+    const { xin, env } = dung({ N1: { ref: REF, cent: 1000 } });
     await xin("N1");
     env.SO_CAI.db.prepare("UPDATE y_dinh SET trang_thai = ?").run(tt);
     const nhapLai = dung({ N1: { ref: REF, cent: 1000 } }, { env: { SO_CAI: env.SO_CAI } });
     nhapLai.dh.luc = LUC0 + 5 * 60_000 - 1;
     assert.equal((await nhapLai.xin("N1")).j.y_dinh.trang_thai, tt);
-    nhapLai.dh.luc = LUC0 + 5 * 60_000;
-    assert.equal((await nhapLai.xin("N1")).j.y_dinh.trang_thai, "khong-ro");
     assert.equal(nhapLai.ni.soDuyet(), 0);
+    nhapLai.dh.luc = LUC0 + 5 * 60_000;
+    assert.equal((await nhapLai.xin("N1")).j.y_dinh.trang_thai, sau);
+    assert.equal(nhapLai.ni.soDuyet(), soLan);
   }
+});
+
+test("H1: nhap dau cho-owner / tu-choi roi owner duyet tay, nhap thu 2 cung don KHONG duoc tu tra", async () => {
+  const nhap = { A: { ref: "gm-s74-o12-l1", cent: 7000 }, B: { ref: "gm-s74-o12-l1-r2", cent: 5000 } };
+  const a = dung(nhap);
+  assert.equal((await a.xin("A")).j.y_dinh.ghi_chu, "vuot-tran-don");
+  nhap.A.is_approved = true;
+  assert.equal((await a.xin("B")).j.y_dinh.ghi_chu, "don-da-co-dau-tra");
+  assert.equal(a.ni.soDuyet(), 0);
+  assert.equal((await a.xin("A")).j.y_dinh.trang_thai, "da-duyet-ngoai");
+
+  const b = dung({ A: { ref: "gm-s74-o12-l1", cent: 100 }, B: { ref: "gm-s74-o12-l1-r2", cent: 100 } }, { duyet: () => Response.json({}, { status: 403 }) });
+  assert.equal((await b.xin("A")).j.y_dinh.trang_thai, "tu-choi");
+  assert.equal((await b.xin("B")).j.y_dinh.ghi_chu, "don-da-co-dau-tra");
+  assert.equal(b.ni.soDuyet(), 1);
+});
+
+test("H1b: da co don that mang dung Ref = cho-owner; khong doc duoc danh sach don = 502; deu khong duyet", async () => {
+  const a = dung({ A: { ref: REF, cent: 100 } }, { don: [{ reference_id: REF }] });
+  assert.equal((await a.xin("A")).j.y_dinh.ghi_chu, "da-co-don-cung-ref");
+  const b = dung({ A: { ref: REF, cent: 100 } });
+  const f = b.ni.f;
+  b.ni.f = async (url, init) => (new URL(url).pathname.endsWith("/orders") ? new Response("x", { status: 500 }) : f(url, init));
+  const r = await b.xin("A");
+  assert.equal(r.ma, 502);
+  assert.equal(r.j.loi, "khong-doc-duoc-don");
+  assert.equal(a.ni.soDuyet() + b.ni.soDuyet(), 0);
+});
+
+test("M1: da tra roi ma nhap bi luu tru / mat o nha in: xin lai van bao da-xac-nhan, khong thanh loi", async () => {
+  const nhap = { N1: { ref: REF, cent: 1000 } };
+  const { xin, ni } = dung(nhap);
+  await xin("N1");
+  Object.assign(nhap.N1, { status: "VENDOR_ORDER_DRAFT_STATUS_ARCHIVED", is_approved: false });
+  assert.equal((await xin("N1")).j.y_dinh.trang_thai, "da-xac-nhan");
+  delete nhap.N1;
+  assert.equal((await xin("N1")).ma, 200);
+  assert.equal(ni.soDuyet(), 1);
+});
+
+test("L1: nhap da duyet o trang thai luu tru cung ghi dau; lenh duyet duoc giu bang waitUntil", async () => {
+  const a = dung({ N1: { ref: REF, cent: 1000, status: "VENDOR_ORDER_DRAFT_STATUS_ARCHIVED", is_approved: true }, N2: { ref: REF + "-r2", cent: 1 } });
+  assert.equal((await a.xin("N1")).j.y_dinh.trang_thai, "da-duyet-ngoai");
+  assert.equal((await a.xin("N2")).j.y_dinh.ghi_chu, "don-da-co-dau-tra");
+  const b = dung({ N1: { ref: REF, cent: 1000 } });
+  const giu = [];
+  const req = new Request("https://cong.example/y-dinh", { method: "POST", headers: { "x-cong-ben": "backend", "x-cong-token": KHOA },
+    body: JSON.stringify({ nha_in: "gearment", store: "74", ma_nhap: "N1", ly_do: "x", phien: "S1" }) });
+  await xuLy(req, b.env, { fetch: b.ni.f, gio: () => LUC0, ctx: { waitUntil: (p) => giu.push(p) } });
+  assert.equal(giu.length, 1);
+  assert.equal((await giu[0]).trang_thai, "da-xac-nhan");
 });
 
 test("may trang thai: gui chi tu da-chot; tu-choi khong nha dau khi da khong-ro / da-xac-nhan", async () => {
