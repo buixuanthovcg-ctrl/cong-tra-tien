@@ -129,14 +129,16 @@ export async function xuLyYDinh(request, env, deps = {}) {
   const r = tachRef(n.ref);
   if (r && r.store !== t.store) return traLoi(409, "ref-khac-store");
   const daDuyet = n.daDuyet === true; // trang thai nao cung ghi so, de nhap khac cung don khong tu tra
+  const them = []; // ly do ngoai luat thay o nha in: van ghi so + giu dau, vi owner co the duyet tay nhap nay (soi opus MED)
   if (!daDuyet) {
-    if (n.trangThai !== "DRAFT" || n.daDuyet !== false) return traLoi(409, "nhap-khong-duyet-duoc");
-    if (n.tongCent === null || n.tongCent <= 0) return traLoi(409, "nhap-chua-dinh-gia");
+    if (n.daDuyet === false && ["DELETED", "ARCHIVED"].includes(n.trangThai)) return traLoi(409, "nhap-khong-duyet-duoc");
+    if (n.trangThai !== "DRAFT" || n.daDuyet !== false) them.push("nhap-khong-duyet-duoc");
+    if (n.tongCent === null || n.tongCent <= 0) them.push("nhap-chua-dinh-gia");
+    const coDon = r && them.length === 0 ? await coDonTheoRef(goiRa, khoa, n.ref) : "khong";
+    if (coDon !== "khong") them.push(coDon === "co" ? "da-co-don-cung-ref" : "khong-doc-duoc-don");
   }
-  const coDon = r && !daDuyet ? await coDonTheoRef(goiRa, khoa, n.ref) : "khong";
-  if (coDon === "khong-ro") return traLoi(502, "khong-doc-duoc-don");
   const kq = await goiSo(env, {
-    lenh: "chot", id_moi: crypto.randomUUID(), ben, ...t, ref: n.ref, khoa: r ? r.khoa : [], tong_cent: n.tongCent, da_duyet: daDuyet, co_don: coDon === "co",
+    lenh: "chot", id_moi: crypto.randomUUID(), ben, ...t, ref: n.ref, khoa: r ? r.khoa : [], tong_cent: n.tongCent, da_duyet: daDuyet, them,
     tran_don: docTran(env, "TRAN_DON_CENT"), tran_ngay: docTran(env, "TRAN_NGAY_CENT"), luc: gio(),
   });
   if (!kq.gui) return ket(kq.y_dinh);

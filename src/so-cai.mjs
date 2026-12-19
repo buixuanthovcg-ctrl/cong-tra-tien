@@ -6,7 +6,8 @@
 //   da-chot        : dau chong trung + tien trong ngay DA ghi, chua goi nha in.
 //   da-gui         : ghi ngay truoc khi goi lenh duyet.
 //   khong-ro       : khong biet nha in da nhan chua. GIU dau, KHONG BAO GIO tu gui lai; chi doi chieu len da-xac-nhan.
-//   tu-choi        : chac chan chua duyet (nha in tu choi + da doc lai nhap, hoac dut TRUOC khi gui). Chinh nhap nay xin lai duoc.
+//   tu-choi        : chac chan chua duyet (nha in tu choi + da doc lai nhap, hoac dut TRUOC khi gui). Chinh nhap nay xin lai duoc, mien
+//                    la chua co nhap khac cung don tung xin.
 //   cho-owner      : ngoai luat; xin lai thi xet lai tu dau.
 //   da-duyet-ngoai : nhap da duyet khong qua cong.
 // Dau chong trung ghi cho MOI nhap tung xin va KHONG BAO GIO xoa: owner co the duyet tay nhap cho-owner / tu-choi ma cong
@@ -58,7 +59,7 @@ export class SoCai {
 
   /**
    * Xet luat + ghi dau trong 1 giao dich. Tra { gui, y_dinh }: gui = true CHI khi lenh nay vua chot va duoc goi nha in.
-   * khoa = [] khi Ref khac khuon (khong chong trung duoc) = ngoai luat.
+   * khoa = [] khi Ref khac khuon (khong chong trung duoc) = ngoai luat. them = ly do ngoai luat y-dinh.mjs thay o nha in.
    */
   chot(v) {
     const cu = this.xem(v);
@@ -67,10 +68,9 @@ export class SoCai {
     const trung = v.khoa.some((k) => this.hang("SELECT 1 FROM dau_tra WHERE khoa = ? AND y_dinh_id <> ?", k, id).length > 0);
     const ngay = ngayVn(v.luc);
     const daChi = this.hang(`SELECT COALESCE(SUM(tong_cent), 0) AS t FROM y_dinh WHERE ngay = ? AND trang_thai IN ${GIU_TIEN}`, ngay)[0].t;
-    const ngoai = [];
+    const ngoai = [...v.them];
     if (v.khoa.length === 0) ngoai.push("ref-khac-khuon");
     if (trung) ngoai.push("don-da-co-dau-tra");
-    if (v.co_don) ngoai.push("da-co-don-cung-ref");
     if (v.tran_don === null || v.tran_ngay === null) ngoai.push("chua-dat-tran");
     else {
       if (!(v.tong_cent <= v.tran_don)) ngoai.push("vuot-tran-don");

@@ -20,7 +20,7 @@ function so() {
   return async (lenh) => (await (await d.fetch(new Request("https://x/", { method: "POST", body: JSON.stringify({ luc: LUC0, ...lenh }) }))).json()).kq;
 }
 const chot = (n, khoa, cent, them = {}) => ({ lenh: "chot", id_moi: "id-" + n, ben: "backend", nha_in: "gearment", store: "74", ma_nhap: n, ref: "r",
-  ly_do: "x", phien: "S1", khoa, tong_cent: cent, da_duyet: false, tran_don: 6000, tran_ngay: 10000, ...them });
+  ly_do: "x", phien: "S1", khoa, tong_cent: cent, da_duyet: false, them: [], tran_don: 6000, tran_ngay: 10000, ...them });
 
 test("chong trung theo don, khong theo ma nhap; tu-choi GIU dau: chi chinh nhap do xin lai duoc", async () => {
   const s = so();

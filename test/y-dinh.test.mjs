@@ -202,12 +202,10 @@ test("tong doi giua luc doc va luc duyet: ghi tong that vao tran ngay", async ()
   assert.equal((await xin("B")).j.y_dinh.ghi_chu, "vuot-tran-ngay");
 });
 
-test("nhap la: sai ma, khac store, da xoa, mau thuan, chua co gia, tien la = tu choi truoc khi ghi so", async () => {
+test("nhap la: sai ma, khac store, da xoa / luu tru = loi, khong ghi so", async () => {
   const ca = [
     [{ ma: "KHAC", ref: REF, cent: 1 }, 502, "khong-doc-duoc-nhap"], [{ ref: "gm-s77-o1-ld1", cent: 1 }, 409, "ref-khac-store"],
-    [{ ref: REF, cent: 1, status: 5 }, 409, "nhap-khong-duyet-duoc"], [{ ref: REF, cent: 1, status: "LA" }, 409, "nhap-khong-duyet-duoc"],
-    [{ ref: REF, cent: 1, status: 3 }, 409, "nhap-khong-duyet-duoc"], [{ ref: REF, cent: 1, is_approved: "false" }, 409, "nhap-khong-duyet-duoc"],
-    [{ ref: REF, cent: 0 }, 409, "nhap-chua-dinh-gia"], [{ ref: REF, tien: { currency_code: "VND", units: 5 } }, 409, "nhap-chua-dinh-gia"],
+    [{ ref: REF, cent: 1, status: 5 }, 409, "nhap-khong-duyet-duoc"], [{ ref: REF, cent: 1, status: 6 }, 409, "nhap-khong-duyet-duoc"],
   ];
   for (const [n, ma, loi] of ca) {
     const { ni, xin, env } = dung({ N1: n });
@@ -216,6 +214,30 @@ test("nhap la: sai ma, khac store, da xoa, mau thuan, chua co gia, tien la = tu 
     assert.equal(r.j.loi, loi);
     assert.equal(ni.soDuyet(), 0);
     assert.equal(env.SO_CAI.db.prepare("SELECT COUNT(*) AS n FROM y_dinh").get().n, 0);
+  }
+});
+
+test("nhap mau thuan / chua co gia / tien la = cho-owner, khong duyet, CO giu dau: nhap 2 cung don khong tu tra; het loi thi nhap 1 xin lai duoc", async () => {
+  const ca = [
+    [{ status: "LA" }, "nhap-khong-duyet-duoc"], [{ status: 3 }, "nhap-khong-duyet-duoc"], [{ is_approved: "false" }, "nhap-khong-duyet-duoc"],
+    [{ cent: 0 }, "nhap-chua-dinh-gia"], [{ tien: { currency_code: "VND", units: 5 } }, "nhap-chua-dinh-gia"], [{ tien: { nanos: 5 } }, "nhap-chua-dinh-gia"],
+  ];
+  for (const [hong, ghiChu] of ca) {
+    const tot = { ref: REF, cent: 100 };
+    const nhap = { N1: { ...tot, ...hong } };
+    const { ni, xin } = dung(nhap);
+    const r = await xin("N1");
+    assert.equal(r.ma, 202, JSON.stringify(hong));
+    assert.equal(r.j.y_dinh.trang_thai, "cho-owner");
+    assert.equal(r.j.y_dinh.ghi_chu, ghiChu);
+    nhap.N1 = { ...tot };
+    if (hong.status === 3) { // doi chung: nhap 1 het loi, chua co nhap khac xen vao thi tu tra duoc
+      assert.equal((await xin("N1")).j.y_dinh.trang_thai, "da-xac-nhan");
+      continue;
+    }
+    nhap.N2 = { ref: REF + "-r2", cent: 100 };
+    assert.equal((await xin("N2")).j.y_dinh.ghi_chu, "don-da-co-dau-tra");
+    assert.equal(ni.soDuyet(), 0);
   }
 });
 
@@ -258,16 +280,19 @@ test("H1: nhap dau cho-owner / tu-choi roi owner duyet tay, nhap thu 2 cung don 
   assert.equal(b.ni.soDuyet(), 1);
 });
 
-test("H1b: da co don that mang dung Ref = cho-owner; khong doc duoc danh sach don = 502; deu khong duyet", async () => {
+test("H1b: da co don mang dung Ref, hoac khong doc duoc danh sach don (500, thieu data) = cho-owner + giu dau, khong duyet", async () => {
   const a = dung({ A: { ref: REF, cent: 100 } }, { don: [{ reference_id: REF }] });
   assert.equal((await a.xin("A")).j.y_dinh.ghi_chu, "da-co-don-cung-ref");
-  const b = dung({ A: { ref: REF, cent: 100 } });
-  const f = b.ni.f;
-  b.ni.f = async (url, init) => (new URL(url).pathname.endsWith("/orders") ? new Response("x", { status: 500 }) : f(url, init));
-  const r = await b.xin("A");
-  assert.equal(r.ma, 502);
-  assert.equal(r.j.loi, "khong-doc-duoc-don");
-  assert.equal(a.ni.soDuyet() + b.ni.soDuyet(), 0);
+  assert.equal(a.ni.soDuyet(), 0);
+  for (const hong of [() => new Response("x", { status: 500 }), () => Response.json({ paging: {} })]) {
+    const b = dung({ A: { ref: REF, cent: 100 }, B: { ref: REF + "-r2", cent: 100 } });
+    const f = b.ni.f;
+    b.ni.f = async (url, init) => (new URL(url).pathname.endsWith("/orders") ? hong() : f(url, init));
+    assert.equal((await b.xin("A")).j.y_dinh.ghi_chu, "khong-doc-duoc-don");
+    b.ni.f = f;
+    assert.equal((await b.xin("B")).j.y_dinh.ghi_chu, "don-da-co-dau-tra");
+    assert.equal(b.ni.soDuyet(), 0);
+  }
 });
 
 test("M1: da tra roi ma nhap bi luu tru / mat o nha in: xin lai van bao da-xac-nhan, khong thanh loi", async () => {

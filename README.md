@@ -25,7 +25,7 @@ Cong tra tien (cong khai, khong chua bi mat).
 - `khong-ro` (het han, 5xx, 409...): giu dau + tinh vao tran ngay, KHONG BAO GIO tu gui lai.
 - Chong trung theo DON (id don + ma don kenh ban trong Ref), khong theo ma nhap: nhap thu 2, in lai `-r2` cua cung don deu `cho-owner`,
   ke ca khi nhap dau chi moi `cho-owner` / `tu-choi` (owner co the da duyet tay). Dau khong bao gio tu xoa. Truoc khi duyet con hoi
-  `/orders` theo Ref: da co don that = `cho-owner`, khong doc duoc = 502.
+  `/orders` theo Ref: da co don that, hoac khong doc duoc = `cho-owner`. Nhap chua co gia / trang thai mau thuan cung `cho-owner` + giu dau.
 - So cai la 1 Durable Object SQLite (`SoCai`, binding `SO_CAI`), tu tao khi deploy qua muc `migrations` trong `wrangler.jsonc`.
 - Gioi han da biet (doi chieu code backend 20/12/2026):
   - Don da duyet TRUOC khi co cong khong co dau chong trung: phai nap dau ban dau truoc khi dat tran.
@@ -33,14 +33,16 @@ Cong tra tien (cong khai, khong chua bi mat).
   - 2 lan gui cac dong khac nhau cua CUNG 1 don bi coi la trung: lan 2 `cho-owner` (chu y, thien ve khong tra 2 lan).
   - Don con "in lai" cua backend co id don + ma kenh RIENG nen khong trung don goc: chi bi chan boi tran don / tran ngay.
   - Nhap duyet tay ma CHUA TUNG xin qua cong: cong khong biet, nhap thu 2 cua don do van co the duoc tra.
+  - 2 nhap cung don da cung xin qua cong ma chua nhap nao tra: ca 2 nam `cho-owner`, owner chon 1.
   - Ref do ben goi dat luc tao nhap: lo khoa xin thi ke gian bia duoc id don moi, chi con 2 tran chan. Tran ngay dung chung moi ben.
   - `khong-ro` ma nha in mai khong bao da duyet: nam yen, chua co lenh go tay (can buoc owner, PR sau).
 | HTTP | Trang thai |
 |---|---|
 | 200 | `da-xac-nhan`, `da-duyet-ngoai` |
 | 202 | `cho-owner`, `da-chot`, `da-gui`, `khong-ro` (chua chac da tra) |
-| 409 | than co `y_dinh`: `tu-choi` (chac chan chua tra). Than co `loi`: nhap khong duyet duoc, cong chua goi lenh duyet |
-| 502 | khong doc duoc nhap / don o nha in, cong chua goi lenh duyet; thu lai sau |
+| 409 | than co `y_dinh`: `tu-choi` (chua tra TAI LUC XET; POST lai de biet hien tai, owner co the da duyet tay). Than co `loi`: nhap da xoa / luu tru hoac khac store, cong chua goi lenh duyet |
+| 502 | khong doc duoc nhap o nha in, cong chua goi lenh duyet, chua giu dau; thu lai DUNG nhap do |
+| 500 | KHONG RO, co the DA tra: xin lai dung nhap do, KHONG tao nhap moi |
 
 ## Secret (owner go tren dashboard dien thoai, khong bao gio o repo)
 | Ten | Y nghia |
