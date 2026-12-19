@@ -1,6 +1,6 @@
 // Khoa "xin": moi ben goi cong (backend, may CSKH, may Leona) co 1 khoa rieng, owner go vao Secret cua Worker
-// (KHOA_XIN_BACKEND, KHOA_XIN_CSKH, KHOA_XIN_LEONA). Khoa xin KHONG tra duoc tien: cong chi cho qua lenh doc /
-// tao nhap giu cho duyet. Thieu Secret, Secret ngan hon 32 ky tu, sai ben, sai khoa: tu choi (fail-closed).
+// (KHOA_XIN_BACKEND, KHOA_XIN_CSKH, KHOA_XIN_LEONA). Khoa xin khong goi thang duoc lenh tra tien: proxy chi
+// cho qua lenh doc / tao nhap giu cho duyet; muon tra phai qua /y-dinh, cong tu xet luat (tran don, tran ngay, chong trung). Thieu Secret, Secret ngan hon 32 ky tu, sai ben, sai khoa: tu choi (fail-closed).
 //
 // Ten tieu de chua chu "token" de Cloudflare tu che gia tri trong nhat ky loi goi (soi opus M1 S5875: workerd chi che
 // tieu de co ten chua auth / jwt / key / secret / token hoac cookie).
@@ -44,4 +44,11 @@ export function benDuocDungStore(env, ben, store) {
   const ds = env ? env[`STORE_CHO_${String(ben).toUpperCase()}`] : undefined;
   if (typeof ds !== "string") return false;
   return ds.split(",").map((s) => s.trim()).filter((s) => /^[0-9]{1,6}$/.test(s)).includes(store);
+}
+
+// Ben goi khong duoc cam khoa Gearment hay tieu de xac thuc khac: dau hieu con giu khoa cu, bao loi de sua.
+const TIEU_DE_CAM = ["x-gearment-client-key", "x-gearment-client-secret", "authorization", "cookie"];
+
+export function coTieuDeCam(request) {
+  return TIEU_DE_CAM.some((t) => request.headers.has(t));
 }
