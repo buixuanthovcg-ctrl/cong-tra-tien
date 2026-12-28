@@ -3,52 +3,17 @@
 // GM_KEY_S<store> / GM_SECRET_S<store> (owner go tren dashboard dien thoai). Ben goi khong bao gio cam khoa Gearment.
 
 import { traLoi } from "./phan-hoi.mjs";
-import { xacMinhBen, benDuocDungStore } from "./khoa-xin.mjs";
+import { xacMinhBen, benDuocDungStore, coTieuDeCam } from "./khoa-xin.mjs";
 import { phanLoaiGm, soiThanNhapGm } from "./gearment-danh-sach.mjs";
+import { GOC_GM, HAN_GOI_MS, TRA_LOI_TOI_DA, docLuongGioiHan, khoaStore, tieuDeGm } from "./gearment-goi.mjs";
 
 export const TIEN_TO_GM = "/gm/v3";
-const GOC_GM = "https://apiv2.gearment.com/integration-handler/api/v3";
 const THAN_TOI_DA = 256 * 1024;
-const TRA_LOI_TOI_DA = 8 * 1024 * 1024;
 const QUERY_TOI_DA = 2048;
-const HAN_GOI_MS = 25_000;
-
-function khoaStore(env, store) {
-  const k = env ? env[`GM_KEY_S${store}`] : undefined;
-  const s = env ? env[`GM_SECRET_S${store}`] : undefined;
-  if (typeof k !== "string" || typeof s !== "string" || k.length === 0 || s.length === 0) return null;
-  return { k, s };
-}
 
 function ghiNhatKy(dong) {
   // Chi ghi mau duong + ma trang thai, khong ghi ma don, than, khoa.
   console.log(JSON.stringify({ cong: "gm", ...dong }));
-}
-
-// Doc luong co gioi han: dung ngay khi vuot tran (than chunked khong co content-length van khong lam day bo nho).
-// Dung cho ca than gui len (256 KB) lan than tra loi cua nha in (8 MB, soi Codex kiem lai MED S5875). Loi luong: nem.
-async function docLuongGioiHan(luong, toiDa) {
-  if (!luong) return { ok: true, bytes: new Uint8Array(0) };
-  const doc = luong.getReader();
-  const manh = [];
-  let tong = 0;
-  for (;;) {
-    const { done, value } = await doc.read();
-    if (done) break;
-    tong += value.byteLength;
-    if (tong > toiDa) {
-      await doc.cancel().catch(() => {});
-      return { ok: false };
-    }
-    manh.push(value);
-  }
-  const gop = new Uint8Array(tong);
-  let o = 0;
-  for (const m of manh) {
-    gop.set(m, o);
-    o += m.byteLength;
-  }
-  return { ok: true, bytes: gop };
 }
 
 /** Xu ly 1 lenh duoi /gm/v3. `deps.fetch` thay duoc trong test (endpoint gia). */
@@ -63,10 +28,7 @@ export async function xuLyGm(request, env, deps = {}) {
   const ben = await xacMinhBen(request, env);
   if (!ben) return traLoi(401, "khoa-xin-sai");
 
-  // Ben goi khong duoc cam khoa Gearment hay tieu de xac thuc khac: dau hieu con giu khoa cu, bao loi de sua.
-  for (const t of ["x-gearment-client-key", "x-gearment-client-secret", "authorization", "cookie"]) {
-    if (request.headers.has(t)) return traLoi(400, "khong-gui-khoa-nha-in-qua-cong");
-  }
+  if (coTieuDeCam(request)) return traLoi(400, "khong-gui-khoa-nha-in-qua-cong");
 
   const phanLoai = phanLoaiGm(pt, duongCon);
   if (phanLoai.loai === "tra-tien") {
@@ -117,20 +79,13 @@ export async function xuLyGm(request, env, deps = {}) {
     }
   }
 
-  const tieuDe = new Headers({
-    "X-Gearment-Client-Key": khoa.k,
-    "X-Gearment-Client-Secret": khoa.s,
-    accept: "application/json",
-  });
-  if (pt === "POST") tieuDe.set("content-type", "application/json");
-
   // Doc HET than tra loi trong cung han: khong tra 200 roi de than bi cat giua chung khi het han (soi opus LOW-3).
   let tl;
   let thanTl;
   try {
     tl = await goiRa(GOC_GM + duongCon + url.search, {
       method: pt,
-      headers: tieuDe,
+      headers: tieuDeGm(khoa, pt === "POST"),
       body: pt === "POST" ? than : undefined,
       // Khong di theo chuyen huong: fetch se mang khoa Gearment sang host khac.
       redirect: "manual",

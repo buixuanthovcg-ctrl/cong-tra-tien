@@ -1,4 +1,4 @@
-// Cau hinh Worker "cong-tra-tien" (P3, proxy Gearment danh sach trang; chua co duong tra tien).
+// Cau hinh Worker "cong-tra-tien" (P3: proxy Gearment danh sach trang + duong y dinh tra tien).
 // Khong chua bi mat. Bi mat (khoa nha in, ma 1 lan dang ky passkey) chi do owner
 // go vao Secret cua Worker tren dashboard dien thoai, khong bao gio nam trong repo.
 {
@@ -9,6 +9,9 @@
   // Tat URL xem truoc theo phien ban: PR chua merge khong co duong chay rieng.
   "workers_dev": true,
   "preview_urls": false,
+  // So cai (SQLite trong Durable Object): tu tao khi deploy, khong can tao tay tren dashboard.
+  "durable_objects": { "bindings": [{ "name": "SO_CAI", "class_name": "SoCai" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SoCai"] }],
   // Giu nhat ky console.log (chi mau duong + ma trang thai, khong du lieu khach), TAT nhat ky loi goi tu dong
   // (ghi URL + tieu de request; soi opus M1 S5875).
   "observability": {
